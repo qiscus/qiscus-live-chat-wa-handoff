@@ -801,22 +801,30 @@ run("PWA + push on the hosted handoff page (SYNTHETIC, headless Chrome)", () => 
   )
 
   test(
-    "enable fails: the notice shows the failure code and reason on the page (console is gone after a reopen)",
+    "enable fails (unsupported device): an informational bubble in the chat, check replies manually, numeric code, no retry (README: Push error codes)",
     async () => {
       upstream.reset()
-      const ctx = await newContext({ grant: true })
+      const ctx = await newContext({ grant: true, roomList: true })
       await ctx.addInitScript(`window.__HANDOFF_PUSH_TEST__.fcm.getToken = async () => {
         throw Object.assign(new Error('Registration failed - push service error'), { name: 'AbortError' });
       };`)
       const page = await ctx.newPage()
       await page.goto(invite("synthetic-invite-A"))
       await waitPushState(page, "offer")
-      await page.getByRole("button", { name: "Aktifkan notifikasi" }).click()
+      const room = page.frameLocator("#qcw-iframe")
+      const bubble = room.locator("#handoff-bubble")
+      await bubble.waitFor()
+      await room.getByRole("button", { name: "Aktifkan notifikasi" }).click()
       await waitPushState(page, "error")
-      const text = await page.locator("#handoff-push").innerText()
-      expect(text).toContain("Notifikasi belum bisa diaktifkan di browser ini")
-      expect(text).toContain("Google Chrome, Microsoft Edge, Firefox, atau Safari")
-      expect(text).toContain("Kode: fcm — AbortError: Registration failed - push service error")
+      await bubble.getByText("belum di-support").waitFor()
+      const text = await bubble.innerText()
+      expect(text).toContain("Notifikasi belum di-support di device ini, pastikan Anda tetap cek balasan secara berkala.")
+      expect(text).toContain("Kode: 1099")
+      expect(text).not.toContain("AbortError")
+      expect(await bubble.getByRole("button", { name: "Coba lagi" }).count()).toBe(0)
+      expect(await page.locator("#handoff-push").isHidden()).toBe(true)
+      // the chat itself stays usable: the room is still there under the bubble
+      expect(await room.locator(".qcw-comments .inner > :last-child").getAttribute("id")).toBe("handoff-bubble")
       expect(upstream.deviceCalls).toEqual([])
       await ctx.close()
     },
@@ -840,9 +848,9 @@ run("PWA + push on the hosted handoff page (SYNTHETIC, headless Chrome)", () => 
       const text = await notice.innerText()
       expect(text).toContain("diblokir oleh pemblokir konten/iklan")
       expect(text).toContain("Settings → Safari → Extensions")
-      expect(text).not.toContain("Google Chrome, Microsoft Edge")
+      expect(text).not.toContain("tidak didukung")
       expect(await notice.locator("li").count()).toBe(3)
-      expect(text).toContain("Kode: fcm — PushStageError: installations (retried, googleapis unreachable)")
+      expect(text).toContain("Kode: 1004")
       expect(upstream.deviceCalls).toEqual([])
       await ctx.close()
     },

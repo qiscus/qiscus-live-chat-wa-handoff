@@ -237,6 +237,27 @@ is put in a URL, the manifest or a cache.
   several FCM credentials). Any other push is shown silently and closed at once,
   because browsers penalise pushes that show nothing.
 
+### Push error codes
+
+When enabling notifications fails, the notice shows only a number
+(`Kode: 1003`). The technical reason is logged as
+`[handoff-push] error <code> <reason> <detail>` in the console. Codes live in
+`src/client/errorCodes.ts`; never renumber or reuse one.
+
+| Code | Meaning | Customer text |
+|---|---|---|
+| 1001 | FCM stage `messaging`: firebase/messaging not supported in this browser | Notifikasi belum di-support di device ini, pastikan Anda tetap cek balasan secara berkala. (close only) |
+| 1002 | FCM stage `installations`: creating the Firebase Installation failed | Notifikasi belum di-support di device ini, pastikan Anda tetap cek balasan secara berkala. (close only) |
+| 1003 | FCM stage `token`: the browser refused the push subscription (`pushManager.subscribe`), e.g. the iOS Simulator after permission was granted | Notifikasi belum di-support di device ini, pastikan Anda tetap cek balasan secara berkala. (close only) |
+| 1004 | googleapis unreachable after a retry: content blocker, DNS filter or VPN | blocker steps (Settings → Safari → Extensions, …) |
+| 1099 | Other FCM token failure | Notifikasi belum di-support di device ini, pastikan Anda tetap cek balasan secara berkala. (close only) |
+| 2001 | `set_user_device_token` not called: FCM token has an unexpected format | Notifikasi belum bisa diaktifkan. Coba lagi nanti. |
+| 2002 | SDK host not in the allowed list (`src/client/origins.ts`) | same |
+| 2003 | Network error calling `set_user_device_token` | same |
+| 2004 | `set_user_device_token` answered 401/403 (SDK login rejected) | same |
+| 2005 | `set_user_device_token` answered another non-2xx status | same |
+| 9999 | Unknown | same |
+
 ### Limitations
 
 - **Cross-origin room (TEMPORARY allowance).** With the default `iframeUrl`
