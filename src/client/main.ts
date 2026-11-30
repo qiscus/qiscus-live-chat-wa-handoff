@@ -19,6 +19,7 @@ import { type ConfiguredPushConfig, type ExchangeCapture, PushController, type P
 import { basePathOf } from "./base"
 import { parseInviteLink } from "./inviteLink"
 import { APP_CODE_RE, ROOM_ID_RE, type StoredSession, loadSession } from "./session"
+import { isBlocked, pushErrorCode } from "./errorCodes"
 import { detectSupport, probeBrowser } from "./support"
 import { writeSwContext } from "./swContext"
 
@@ -177,8 +178,7 @@ const TEXT = {
   copyFailed: "Gagal menyalin",
   paste: "Tempel",
   error: "Notifikasi belum bisa diaktifkan. Coba lagi nanti.",
-  errorBrowser:
-    "Notifikasi belum bisa diaktifkan di browser ini. Coba buka link undangan di Google Chrome, Microsoft Edge, Firefox, atau Safari, lalu aktifkan notifikasi di sana.",
+  errorBrowser: "Notifikasi belum di-support di device ini, pastikan Anda tetap cek balasan secara berkala.",
   errorBlocked: "Notifikasi diblokir oleh pemblokir konten/iklan di perangkat ini. Agar bisa aktif:",
   errorBlockedSteps: [
     "iPhone/iPad: buka Settings → Safari → Extensions, matikan pemblokir konten (mis. Firefox Focus, AdGuard, 1Blocker).",
@@ -190,6 +190,12 @@ const TEXT = {
   pastePlaceholder: "https://…",
   pasteGo: "Lanjutkan",
   pasteBad: "Link tidak dikenali. Salin link undangan dari pesan WhatsApp, lalu tempel di sini.",
+}
+
+function logErrorCode(reason: string, detail?: string): number {
+  const code = pushErrorCode(reason, detail)
+  console.info("[handoff-push] error", code, reason, detail ?? "")
+  return code
 }
 
 function button(label: string, onClick: () => void, primary = false): HTMLButtonElement {
@@ -418,12 +424,17 @@ function createUi(actions: { enable(): void; disable(): void }) {
           // (confirmed on an iPhone with Firefox Focus as a Safari blocker).
           // Other "fcm" = the browser could not reach its push service (e.g. a
           // de-Googled Chromium such as Helium): retrying here will not help.
-          ...(state.reason === "fcm" && state.detail?.includes("googleapis unreachable")
-            ? { text: TEXT.errorBlocked, steps: TEXT.errorBlockedSteps }
-            : { text: state.reason === "fcm" ? TEXT.errorBrowser : TEXT.error }),
-          buttons: [button(TEXT.close, hideAll), button(TEXT.retry, actions.enable, true)],
-          // Shown on the page: after a reopen the console trail is gone.
-          detail: `Kode: ${state.reason}${state.detail ? ` — ${state.detail}` : ""}`,
+          // Not a dead end: the chat still works without push, so an
+          // unsupported device gets an informational bubble (close only, no
+          // retry: retrying will not help) telling the customer to check back.
+          ...(isBlocked(state.reason, state.detail)
+            ? { text: TEXT.errorBlocked, steps: TEXT.errorBlockedSteps, buttons: [button(TEXT.close, hideAll), button(TEXT.retry, actions.enable, true)] }
+            : state.reason === "fcm"
+              ? { text: TEXT.errorBrowser, buttons: [button(TEXT.close, dismiss)] }
+              : { text: TEXT.error, buttons: [button(TEXT.close, hideAll), button(TEXT.retry, actions.enable, true)] }),
+          // Shown on the page as a number only (README "Push error codes");
+          // the technical reason goes to the console.
+          detail: `Kode: ${logErrorCode(state.reason, state.detail)}`,
         }
       case "unconfigured":
         // Not a customer-facing condition; visible to operators in the console.
