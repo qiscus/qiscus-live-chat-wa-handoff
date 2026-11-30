@@ -20,6 +20,7 @@
  * so two apps with different Firebase projects never share one.
  */
 import { type FirebaseWebConfig, type PushConfig, invalidFirebaseFields, isAppCode } from "../push/config"
+import { isQismoStandaloneBase } from "./base"
 import { isApiOrigin } from "./origins"
 
 export const PUSH_CONFIG_PATH = "/api/v2/live_handover/push_config"
@@ -106,4 +107,23 @@ export function resolveAppConfig(env: PushConfig, backend: AppPushConfig | null,
     roomOrigins: env.status === "configured" ? env.roomOrigins : [],
     swScope: appScope(base, appCode),
   }
+}
+
+/**
+ * The config for one app: env + (normal mode) qismo-api's push_config. On the
+ * qismo-api /w copy (`isQismoStandaloneBase(base)`) push_config is never
+ * fetched and the env config is returned untouched, so no per-app
+ * `<base>a/<app>/sw.js` registration can follow.
+ */
+export async function loadAppConfig(
+  fetchFn: typeof fetch,
+  env: Promise<PushConfig>,
+  apiOrigin: string,
+  appCode: string,
+  base: string,
+  href?: string,
+): Promise<{ config: PushConfig; backend: AppPushConfig | null }> {
+  if (isQismoStandaloneBase(base)) return { config: await env, backend: null }
+  const [e, backend] = await Promise.all([env, fetchAppPushConfig(fetchFn, apiOrigin, appCode, href)])
+  return { config: resolveAppConfig(e, backend, appCode, base), backend }
 }

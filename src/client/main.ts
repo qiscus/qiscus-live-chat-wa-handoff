@@ -19,7 +19,7 @@
  * read from same-origin storage the room wrote.
  */
 import type { PushConfig } from "../push/config"
-import { fetchAppPushConfig, resolveAppConfig } from "./appConfig"
+import { loadAppConfig } from "./appConfig"
 import { type ConfigTarget, type ConfiguredPushConfig, type ExchangeCapture, PushController, type PushDeps, type PushUiState } from "./controller"
 import { basePathOf } from "./base"
 import { parseInviteLink } from "./inviteLink"
@@ -657,9 +657,10 @@ export function start(opts: { iframeUrl: string; sdkBaseUrl?: string; baseUrl?: 
     const key = `${target.appId}|${api}`
     let cfg = appConfigs.get(key)
     if (!cfg) {
-      cfg = Promise.all([loadEnv(), fetchAppPushConfig(window.fetch.bind(window), api, target.appId, location.href)]).then(([env, backend]) => {
+      // On the qismo-api /w copy this never asks push_config (see loadAppConfig).
+      cfg = loadAppConfig(window.fetch.bind(window), loadEnv(), api, target.appId, BASE, location.href).then(({ config, backend }) => {
         debug("push config", { appId: target.appId, source: backend ? "qismo-api (wins over env)" : "worker env", vapid: backend ? (backend.vapidKey ? "custom" : "default") : undefined })
-        return resolveAppConfig(env, backend, target.appId, BASE)
+        return config
       })
       appConfigs.set(key, cfg)
     }

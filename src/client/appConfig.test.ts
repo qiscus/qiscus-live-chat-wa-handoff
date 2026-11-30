@@ -2,7 +2,8 @@
 // answering the shapes in CONTRACT.md. Firebase values are invented.
 import { describe, expect, test } from "bun:test"
 import type { PushConfig } from "../push/config"
-import { APP_CONFIG_TIMEOUT_MS, PUSH_CONFIG_PATH, appScope, fetchAppPushConfig, parseAppPushConfig, resolveAppConfig } from "./appConfig"
+import { APP_CONFIG_TIMEOUT_MS, PUSH_CONFIG_PATH, appScope, fetchAppPushConfig, loadAppConfig, parseAppPushConfig, resolveAppConfig } from "./appConfig"
+import { QISMO_STANDALONE_BASE, isQismoStandaloneBase } from "./base"
 
 async function vapid(): Promise<string> {
   const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair
@@ -144,5 +145,38 @@ describe("resolveAppConfig (precedence)", () => {
   test("appScope", () => {
     expect(appScope("/", "app1")).toBe("/a/app1/")
     expect(appScope("/api/v2/live_handover/w/", "app1")).toBe("/api/v2/live_handover/w/a/app1/")
+  })
+})
+
+describe("loadAppConfig (qismo-api /w copy has no per-app push_config)", () => {
+  const configured = () => new Response(JSON.stringify({ status: "configured", firebase: FIREBASE }), { status: 200 })
+  const UNCONFIGURED: PushConfig = { status: "unconfigured", missing: [], invalid: [] }
+
+  test("predicate: only the qismo-api standalone base", () => {
+    expect(QISMO_STANDALONE_BASE).toBe("/api/v2/live_handover/w/")
+    expect(isQismoStandaloneBase("/api/v2/live_handover/w/")).toBe(true)
+    expect(isQismoStandaloneBase("/")).toBe(false)
+    expect(isQismoStandaloneBase("/a/")).toBe(false)
+  })
+
+  test("/w mode never calls push_config and returns the env config (no per-app swScope)", async () => {
+    const f = fakeFetch(configured)
+    const r = await loadAppConfig(f.fn, Promise.resolve(UNCONFIGURED), API, "app-1", QISMO_STANDALONE_BASE)
+    expect(f.calls).toHaveLength(0)
+    expect(r.backend).toBeNull()
+    expect(r.config).toBe(UNCONFIGURED)
+    const r2 = await loadAppConfig(f.fn, Promise.resolve(ENV), API, "app-1", QISMO_STANDALONE_BASE)
+    expect(f.calls).toHaveLength(0)
+    expect(r2.config).toBe(ENV)
+    expect((r2.config as { swScope?: string }).swScope).toBeUndefined()
+  })
+
+  test("normal mode still calls push_config and scopes the SW per app", async () => {
+    const f = fakeFetch(configured)
+    const r = await loadAppConfig(f.fn, Promise.resolve(UNCONFIGURED), API, "app-1", "/")
+    expect(f.calls).toHaveLength(1)
+    expect(f.calls[0]!.url).toBe(`${API}${PUSH_CONFIG_PATH}?app_code=app-1`)
+    expect(r.config.status).toBe("configured")
+    expect((r.config as { swScope?: string }).swScope).toBe("/a/app-1/")
   })
 })

@@ -12,3 +12,16 @@ export function basePathOf(href: string): string {
   const path = new URL(".", href).pathname
   return path.endsWith("/") ? path : `${path}/`
 }
+
+/** Where qismo-api serves its vendored, Web-Push-less copy of this widget. */
+export const QISMO_STANDALONE_BASE = "/api/v2/live_handover/w/"
+
+/**
+ * True when this page is the qismo-api-hosted copy (`StandaloneAssets`). That
+ * host has no Web Push and does not serve the per-app service worker
+ * `<base>a/<app>/sw.js`, so per-app `push_config` must not be used there:
+ * the config comes only from that host's own `<base>push/config`.
+ */
+export function isQismoStandaloneBase(base: string): boolean {
+  return base === QISMO_STANDALONE_BASE
+}
