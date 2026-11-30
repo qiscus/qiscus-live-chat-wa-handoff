@@ -184,7 +184,7 @@ const STYLE = `
 #handoff-push button.primary{background:#27b199;color:#fff}
 #handoff-push ul{margin:0 0 8px;padding-left:20px;list-style:disc outside}
 #handoff-push .detail{margin:0 0 8px;font-size:12px;color:#6b7280;word-break:break-word}
-#handoff-push input{font:inherit;width:100%;box-sizing:border-box;padding:8px;margin:0 0 8px;border:1px solid #cfd4dc;border-radius:8px}
+#handoff-push input{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:8px;margin:0 0 8px;border:1px solid #cfd4dc;border-radius:8px}
 `
 
 const TEXT = {
@@ -276,12 +276,16 @@ function copyLinkButton(primary = false): HTMLButtonElement {
  */
 const BUBBLE_ID = "handoff-bubble"
 const BUBBLE_STYLE = `
-#handoff-bubble{display:flex;flex-direction:column;align-items:flex-start;margin:8px 12px 16px;
-  font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#23272f}
+#handoff-bubble{display:flex;flex-direction:column;align-items:flex-start;margin:8px 20px 16px;
+  font:14px/20px Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0a0a0a}
 #handoff-bubble[hidden]{display:none}
-#handoff-bubble .hb-bubble{max-width:85%;box-sizing:border-box;padding:10px 12px;border-radius:12px 12px 12px 4px;
-  background:#f1f3f5;border:1px dashed #cfd4dc}
+/* Same left edge, padding, radius and font as the SDK's agent bubbles
+   (.qcw-comment-container padding 0 20px; .qcw-comment__message padding 16px,
+   1px border, radius 4px 16px 16px 16px), so the notice lines up with them. */
+#handoff-bubble .hb-bubble{max-width:calc(100% - 60px);box-sizing:border-box;padding:16px;border-radius:4px 16px 16px 16px;
+  background:#f3f5f7;border:1px dashed #cfd4dc}
 #handoff-bubble p{margin:0 0 8px}
+#handoff-bubble .hb-bubble>:last-child{margin-bottom:0}
 #handoff-bubble ul{margin:0 0 8px;padding-left:20px;list-style:disc outside}
 #handoff-bubble li{margin:0 0 4px;display:list-item;list-style:inherit}
 #handoff-bubble .detail{font-size:12px;color:#6b7280;word-break:break-word}
