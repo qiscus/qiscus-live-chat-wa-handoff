@@ -1,12 +1,10 @@
-> **Repository moved.** This repository is now maintained at
-> https://bitbucket.org/qiscus/qiscus-live-chat-wa-handoff. To customize the
-> widget, clients must submit a request to the Qiscus Soluport team (no longer
-> via forks or direct pull requests).
+> **Repository moved.** This repository is no longer maintained here. To
+> customize the widget, clients must submit a request to the Qiscus Soluport
+> team (no longer via forks or direct pull requests).
 >
-> **Repo dipindahkan.** Repository ini sekarang dikelola di
-> https://bitbucket.org/qiscus/qiscus-live-chat-wa-handoff. Untuk kebutuhan
-> customisasi widget, client perlu mengajukan request ke tim Soluport Qiscus
-> (tidak lagi melalui fork atau pull request langsung).
+> **Repo dipindahkan.** Repository ini sudah tidak dikelola di sini. Untuk
+> kebutuhan customisasi widget, client perlu mengajukan request ke tim Soluport
+> Qiscus (tidak lagi melalui fork atau pull request langsung).
 
 # Qiscus WhatsApp → Live Chat Handoff — Sample
 
