@@ -39,6 +39,16 @@ describe("page settings from the URL", () => {
     }
   })
 
+  test("staging lanes: the SDK host sdk-api-stag<N> is allowed with its qismo-stag<N> API", () => {
+    for (const n of ["", "2", "4"]) {
+      const sdk = `https://sdk-api-stag${n}.qiscus.io`
+      const env = resolveEnv(page(STAGING, { baseUrl: `https://qismo-stag${n}.qiscus.io`, sdkBaseUrl: sdk }))
+      expect(env?.sdkBaseUrl).toBe(sdk)
+    }
+    for (const sdkBaseUrl of ["https://sdk-api-stagx.qiscus.io", "http://sdk-api-stag2.qiscus.io", "https://sdk-api-stag2.qiscus.io.evil.example", "https://sdk-api-stag2.qiscus.com"])
+      expect(pickSdkOrigin(sdkBaseUrl, STAGING)).toBeNull()
+  })
+
   test("region MY: its qismo-api host is allowed", () => {
     const env = resolveEnv(page(LIVE, { baseUrl: "https://omnichannel-my.qiscus.com" }))
     expect(env?.baseUrl).toBe("https://omnichannel-my.qiscus.com")

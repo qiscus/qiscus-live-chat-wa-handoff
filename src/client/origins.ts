@@ -34,6 +34,8 @@ const API_ORIGIN_PATTERNS: readonly RegExp[] = [/^https:\/\/qismo-stag\d*\.qiscu
 
 /** Qiscus SDK hosts, one per region (ID, MY). */
 export const SDK_ORIGINS: readonly string[] = ["https://api3.qiscus.com", "https://api-my.qiscus.com"]
+/** SDK staging lanes: sdk-api-stag.qiscus.io, sdk-api-stag2.qiscus.io, ... */
+const SDK_ORIGIN_PATTERNS: readonly RegExp[] = [/^https:\/\/sdk-api-stag\d*\.qiscus\.io$/]
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
 
@@ -75,7 +77,7 @@ export function isApiOrigin(origin: string, href?: string): boolean {
 export function isSdkOrigin(origin: string, href?: string): boolean {
   const url = originOf(origin, href)
   if (!url || url.origin !== origin) return false
-  return SDK_ORIGINS.includes(origin) || isLoopbackDev(url, href)
+  return SDK_ORIGINS.includes(origin) || SDK_ORIGIN_PATTERNS.some((p) => p.test(origin)) || isLoopbackDev(url, href)
 }
 
 /**
