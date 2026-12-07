@@ -30,7 +30,11 @@ class QiscusTextParser {
   escapeText(text) {
     const escaped = this.safeTagsReplace(text);
     if (!escaped) return escaped;
-    return escaped.replaceAll('&L', '&amp;L')
+    // `"` would close the href="..." that linkPattern builds and let the rest of
+    // the URL become attributes (`a.com/"autofocus/onfocus=...`). As &quot; it
+    // stays inside the attribute and the browser still reads it as a quote.
+    return escaped.replaceAll('"', '&quot;')
+      .replaceAll('&L', '&amp;L')
       .replaceAll('&G', '&amp;G')
       .replaceAll(/&gt(?!;)/g, '&amp;gt')
       .replaceAll(/&lt(?!;)/g, '&amp;lt');

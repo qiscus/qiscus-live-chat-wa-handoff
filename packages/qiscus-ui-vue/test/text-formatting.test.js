@@ -215,3 +215,29 @@ test('private-use placeholder characters typed by a user cannot forge a mask', (
   assert.strictEqual(fmt('```x``` \uE0010\uE001'), '<code>x</code> 0');
   assert.strictEqual(fmt('*a* \uE0000\uE000'), '<strong>a</strong> 0');
 });
+
+// A double quote typed by a user must never end the href="..." of a generated
+// link (attribute injection: onfocus/onmouseover on the <a>).
+test('a double quote in a URL cannot break out of the href attribute', () => {
+  for (const text of [
+    'https://a.com/"autofocus/onfocus=alert(1)',
+    'www.a.com/"onmouseover="alert(1)',
+    '- https://a.com/"x"y\n- z',
+    '> https://a.com/"autofocus\n> b',
+    '*https://a.com/"onfocus=x*',
+  ]) {
+    const html = render(text);
+    const hrefs = [...html.matchAll(/href="([^"]*)"/g)];
+    assert.ok(hrefs.length > 0, text);
+    // every <a ...> tag holds exactly href + target and nothing else
+    for (const tag of html.match(/<a [^>]*>/g) || []) {
+      assert.match(tag, /^<a href="[^"]*" target="_blank">$/, `${text} -> ${tag}`);
+    }
+    assert.ok(!/<a [^>]*\s(on\w+|autofocus)=/i.test(html), `${text} -> ${html}`);
+  }
+});
+
+test('plain text with quotes still reads as quotes', () => {
+  assert.strictEqual(render('dia bilang "halo"'), 'dia bilang &quot;halo&quot;');
+  assert.strictEqual(parser.parsePlainText('"x"'), '&quot;x&quot;');
+});
