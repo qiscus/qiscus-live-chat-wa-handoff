@@ -6,7 +6,7 @@ class QiscusTextParser {
   // The YouTube tail stops at `<`: escaped text has none, so a `<` there is a
   // formatting tag (`*youtu.be/…*` → `<strong>…</strong>`) that must survive.
   imageLink = /(\b(https?|ftp|file):\/\/\S+\/([A-Z0-9_.%+-]+)(\.png|\.jpg|\.gif|\.jpeg|\.jpeg-large)[-A-Z0-9+&@#/?;%=~_|$!:,.]*)/gi;
-  youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|\S*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))[^\s<]*/gi;
+  youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|[^\s<]*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))[^\s<]*/gi;
   googleIframe = /<p>&lt;iframe src=(&quot;|"|')(https?)(:\/\/(www\.)?google\.com\/maps\/embed\?\S*)(&quot;|'|").*&lt;\/iframe&gt;<\/p>/gi;
   linkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)[^\s<]*[\w+&@#/%=~|$])(?![^<]*>)/gi;
   enhLinkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)[^\s<]*[\w+&@#/%=~|$])(?![^<]*>)/gi;
@@ -153,10 +153,25 @@ class QiscusTextParser {
     const splitText = text.split(' ');
     const findIdxOtp = splitText.findIndex(txt => txt.includes(waOtpURL));
 
+    // Only the text of a token is replaced: with formatting on, a token can
+    // hold list/quote tags (`c</li><li>d`), and dropping them breaks the
+    // bubble's HTML.
+    const textOutsideTags = /[^<>]+(?![^<]*>)/g;
+    const keepTags = (token, replacement = '') => {
+      let placed = false;
+      return token.replace(textOutsideTags, (segment) => {
+        if (!placed && replacement && segment.includes(waOtpURL)) {
+          placed = true;
+          return replacement;
+        }
+        return '';
+      });
+    };
+
     if (findIdxOtp >= 0) {
-      splitText[findIdxOtp] = 'Button';
-      if (splitText[findIdxOtp + 1]) splitText[findIdxOtp + 1] = '';
-      if (splitText[findIdxOtp + 2]) splitText[findIdxOtp + 2] = '';
+      splitText[findIdxOtp] = keepTags(splitText[findIdxOtp], 'Button');
+      if (splitText[findIdxOtp + 1]) splitText[findIdxOtp + 1] = keepTags(splitText[findIdxOtp + 1]);
+      if (splitText[findIdxOtp + 2]) splitText[findIdxOtp + 2] = keepTags(splitText[findIdxOtp + 2]);
 
       newText = splitText.join(' ');
     }

@@ -179,6 +179,30 @@ test('no generated link href ever contains a formatting tag', () => {
   }
 });
 
+test('a YouTube watch URL cannot pick its v= from the next item or quote row', () => {
+  const link = url => `<a href="${url}" target="_blank">${url}</a>`;
+  assert.strictEqual(
+    render('- https://youtube.com/watch\n- x?v=abcdefghijk'),
+    `<ul><li>${link('https://youtube.com/watch')}</li><li>x?v=abcdefghijk</li></ul>`
+  );
+  assert.strictEqual(
+    render('> https://m.youtube.com/x\n> &v=abcdefghijk'),
+    `<blockquote>${link('https://m.youtube.com/x')}<br>&v=abcdefghijk</blockquote>`
+  );
+  assert.ok(render('https://www.youtube.com/watch?v=abcdefghijk').includes('/embed/abcdefghijk"'));
+});
+
+test('a WhatsApp OTP link in a list keeps the list tags', () => {
+  assert.strictEqual(
+    render('- a https://www.whatsapp.com/otp/code/?x=1\n- b c d'),
+    '<ul><li>a Button</li><li>  </li></ul>'
+  );
+  assert.strictEqual(
+    parser.parse('Kode 123 https://www.whatsapp.com/otp/code/?x=1 copy code lagi'),
+    'Kode 123 Button   lagi'
+  );
+});
+
 test('very long text is left alone (no quadratic URL scan)', () => {
   const long = `- ${'a'.repeat(9000)}`;
   assert.strictEqual(fmt(long), long);
