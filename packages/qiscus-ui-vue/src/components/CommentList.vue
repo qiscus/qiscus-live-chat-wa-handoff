@@ -1138,6 +1138,22 @@ i.reply-btn
     font-family Menlo, Consolas, 'Courier New', monospace
     font-size 0.95em
     white-space pre-wrap
+  // Block markers from lib/textFormatting.js. The tags have no class, and a
+  // host page may reset list/quote defaults, so spell them out here.
+  ul, ol
+    margin 2px 0
+    padding-left 1.4em
+  ul
+    list-style disc outside
+  ol
+    list-style decimal outside
+  li
+    display list-item
+  blockquote
+    margin 2px 0
+    padding 0 0 0 8px
+    border-left 3px solid rgba(0, 0, 0, 0.25)
+    opacity 0.85
 
 .qcw-comment-fb-ads
   background-color $darkWhite

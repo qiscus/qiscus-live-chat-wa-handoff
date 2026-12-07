@@ -1,6 +1,7 @@
-// WhatsApp-style inline formatting in chat bubbles (src/lib/textFormatting.js):
-// *bold* _italic_ ~strike~ ```mono``` render as tags; literal text, URLs and
-// HTML stay safe. Input is what textparser.escapeText() hands over.
+// WhatsApp-style formatting in chat bubbles (src/lib/textFormatting.js):
+// *bold* _italic_ ~strike~ ```mono``` and the block markers "- item",
+// "1. item", "> quote" render as tags; literal text, URLs and HTML stay safe.
+// Input is what textparser.escapeText() hands over.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -30,7 +31,6 @@ test('WhatsApp leaves these literal', () => {
     'snake_case_name',
     'john_doe_x@mail.com',
     '2*3*4',
-    '* a *',
     '*a *',
     '**',
     'price ~ 5 ~ 6',
@@ -70,4 +70,67 @@ test('empty and marker-free input pass through', () => {
   assert.strictEqual(fmt(''), '');
   assert.strictEqual(fmt(null), null);
   assert.strictEqual(fmt(undefined), undefined);
+});
+
+test('bullets: "- " and "* " at the start of a line, one list per run', () => {
+  assert.strictEqual(fmt('- satu\n- dua'), '<ul><li>satu</li><li>dua</li></ul>');
+  assert.strictEqual(fmt('* satu\n* dua'), '<ul><li>satu</li><li>dua</li></ul>');
+  assert.strictEqual(fmt('- *tebal* dan _miring_'), '<ul><li><strong>tebal</strong> dan <em>miring</em></li></ul>');
+});
+
+test('numbering keeps the first number and renders one ordered list per run', () => {
+  assert.strictEqual(fmt('1. satu\n2. dua\n3. tiga'), '<ol start=1><li>satu</li><li>dua</li><li>tiga</li></ol>');
+  assert.strictEqual(fmt('3. tiga\n4. empat'), '<ol start=3><li>tiga</li><li>empat</li></ol>');
+});
+
+test('quote: "> " lines merge into one blockquote', () => {
+  assert.strictEqual(fmt('&gt; kutipan'), '<blockquote>kutipan</blockquote>');
+  assert.strictEqual(fmt('&gt; baris 1\n&gt; baris *2*'), '<blockquote>baris 1<br>baris <strong>2</strong></blockquote>');
+});
+
+test('blocks mixed with plain lines: no extra line break around a block', () => {
+  assert.strictEqual(fmt('Daftar:\n- a\n- b\nSelesai'), 'Daftar:<ul><li>a</li><li>b</li></ul>Selesai');
+  assert.strictEqual(fmt('- a\n1. b\n&gt; c'), '<ul><li>a</li></ul><ol start=1><li>b</li></ol><blockquote>c</blockquote>');
+  // a blank line between text and a list is kept
+  assert.strictEqual(fmt('Halo\n\n- a'), 'Halo\n<ul><li>a</li></ul>');
+  // CRLF input
+  assert.strictEqual(fmt('- a\r\n- b'), '<ul><li>a</li><li>b</li></ul>');
+});
+
+test('block markers need the start of the line and a space after them', () => {
+  for (const text of [
+    'a - b',
+    ' - indented',
+    '-tanpa spasi',
+    '*tanpa spasi',
+    '1.tanpa spasi',
+    '1) bukan',
+    '2024. 1',
+    '&gt;tanpa spasi',
+    'x &gt; y',
+    '- ',
+    '-',
+    '&gt; ',
+  ]) {
+    assert.strictEqual(fmt(text), text, text);
+  }
+});
+
+test('blocks never reach into monospace or URLs', () => {
+  assert.strictEqual(fmt('```\n- a\n1. b\n&gt; c\n```'), '<code>\n- a\n1. b\n&gt; c\n</code>');
+  assert.strictEqual(fmt('- https://x.com/a_b_c?q=*1*'), '<ul><li>https://x.com/a_b_c?q=*1*</li></ul>');
+});
+
+test('block tags carry no quote character (only the numeric start)', () => {
+  const html = fmt('- a\n1. b\n&gt; c');
+  assert.ok(!html.includes('"'));
+  assert.ok(!html.includes("'"));
+});
+
+test('escaped HTML inside a block stays escaped', () => {
+  assert.strictEqual(
+    fmt('- &lt;img src=x onerror=alert(1)&gt;'),
+    '<ul><li>&lt;img src=x onerror=alert(1)&gt;</li></ul>'
+  );
+  assert.strictEqual(fmt('&gt; &lt;b&gt;x&lt;/b&gt;'), '<blockquote>&lt;b&gt;x&lt;/b&gt;</blockquote>');
 });

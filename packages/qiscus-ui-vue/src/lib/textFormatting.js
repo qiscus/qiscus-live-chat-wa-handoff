@@ -1,6 +1,9 @@
 /**
- * WhatsApp-style inline formatting for chat bubbles:
- *   *bold*  _italic_  ~strikethrough~  ```monospace```
+ * WhatsApp-style formatting for chat bubbles:
+ *   inline: *bold*  _italic_  ~strikethrough~  ```monospace```
+ *   blocks: "- item" / "* item" (bullets), "1. item" (numbering), "> quote"
+ *   (a block marker only counts at the very start of a line, followed by a
+ *   space; consecutive lines of one kind form one list / one quote)
  *
  * Agents already type these markers (they are what WhatsApp renders), so a
  * live chat customer now sees the same emphasis instead of raw asterisks.
@@ -18,6 +21,8 @@
  * - URLs are masked first so the underscores in `bit.ly/Promo_Apps_Android`
  *   are never read as italic (monorepo case #1208).
  * - Nothing is formatted inside ```monospace```.
+ * - Block tags carry no attributes (an `<ol>` only gets a numeric `start`), so
+ *   no formatting tag ever contains a quote character.
  *
  * No lookbehind on purpose: this bundle ships to whatever browser the
  * customer uses, and `(?<!…)` still breaks older Safari.
@@ -35,6 +40,12 @@ const MONOSPACE = /```([^`]+)```/g;
 const BOLD = /(^|[^A-Za-z0-9*])\*(?!\s)([^*\n]*?[^*\s])\*(?![A-Za-z0-9*])/g;
 const ITALIC = /(^|[^A-Za-z0-9_])_(?!\s)([^_\n]*?[^_\s])_(?![A-Za-z0-9_])/g;
 const STRIKE = /(^|[^A-Za-z0-9~])~(?!\s)([^~\n]*?[^~\s])~(?![A-Za-z0-9~])/g;
+
+const BULLET_LINE = /^[-*] +(\S.*)$/;
+const NUMBER_LINE = /^(\d{1,3})\. +(\S.*)$/;
+// The text is already HTML-escaped, so `>` is `&gt;` here.
+const QUOTE_LINE = /^&gt; +(\S.*)$/;
+const HAS_BLOCK = /^(?:[-*] +\S|\d{1,3}\. +\S|&gt; +\S)/m;
 
 function maskWith(text, pattern, marker, store, trim) {
   return text.replace(pattern, (match, ...groups) => {
@@ -54,12 +65,65 @@ function unmask(text, marker, store, wrap) {
   });
 }
 
+function applyInline(text) {
+  return text
+    .replace(BOLD, '$1<strong>$2</strong>')
+    .replace(ITALIC, '$1<em>$2</em>')
+    .replace(STRIKE, '$1<s>$2</s>');
+}
+
 /**
- * Render WhatsApp inline markers in already-escaped text as HTML.
- * Returns the input untouched when it has no marker characters.
+ * Lines -> blocks. Plain lines stay plain (joined by \n, which the caller turns
+ * into <br>); a block (<ul>, <ol>, <blockquote>) ends its own line, so no \n is
+ * kept next to it or it would add an empty line.
+ */
+function applyBlocks(text) {
+  const lines = text.split(/\r\n|\r|\n/);
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if ((m = BULLET_LINE.exec(line))) {
+      const items = [];
+      while (i < lines.length && (m = BULLET_LINE.exec(lines[i]))) {
+        items.push(`<li>${applyInline(m[1])}</li>`);
+        i += 1;
+      }
+      out.push({ block: true, html: `<ul>${items.join('')}</ul>` });
+    } else if ((m = NUMBER_LINE.exec(line))) {
+      const start = Number(m[1]);
+      const items = [];
+      while (i < lines.length && (m = NUMBER_LINE.exec(lines[i]))) {
+        items.push(`<li>${applyInline(m[2])}</li>`);
+        i += 1;
+      }
+      out.push({ block: true, html: `<ol start=${start}>${items.join('')}</ol>` });
+    } else if ((m = QUOTE_LINE.exec(line))) {
+      const rows = [];
+      while (i < lines.length && (m = QUOTE_LINE.exec(lines[i]))) {
+        rows.push(applyInline(m[1]));
+        i += 1;
+      }
+      out.push({ block: true, html: `<blockquote>${rows.join('<br>')}</blockquote>` });
+    } else {
+      out.push({ block: false, html: applyInline(line) });
+      i += 1;
+    }
+  }
+  return out.reduce((acc, part, index) => {
+    const glue = index > 0 && !part.block && !out[index - 1].block ? '\n' : '';
+    return acc + glue + part.html;
+  }, '');
+}
+
+/**
+ * Render WhatsApp markers (inline and block) in already-escaped text as HTML.
+ * Returns the input untouched when it has no marker at all.
  */
 function applyTextFormatting(escapedText) {
-  if (!escapedText || !/[*_~`]/.test(escapedText)) return escapedText;
+  if (!escapedText) return escapedText;
+  if (!/[*_~`]/.test(escapedText) && !HAS_BLOCK.test(escapedText)) return escapedText;
 
   const codes = [];
   const urls = [];
@@ -67,10 +131,7 @@ function applyTextFormatting(escapedText) {
   let out = maskWith(escapedText, MONOSPACE, PUA_CODE, codes);
   out = maskWith(out, URL_PATTERN, PUA, urls, match => match.replace(URL_TRAILING_NOISE, ''));
 
-  out = out
-    .replace(BOLD, '$1<strong>$2</strong>')
-    .replace(ITALIC, '$1<em>$2</em>')
-    .replace(STRIKE, '$1<s>$2</s>');
+  out = applyBlocks(out);
 
   out = unmask(out, PUA, urls);
   return unmask(out, PUA_CODE, codes, code => `<code>${code}</code>`);
