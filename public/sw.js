@@ -40,6 +40,64 @@ const PREVIEW_MAX = 120
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|heic|heif|svg)(\?|#|$)/i
 const HOUSEKEEPING_TAG = "handoff-housekeeping"
 
+// Operator debug trail (DevTools > Application > Service Workers > inspect). Never logs a token, e-mail or message text.
+// On staging hosts ONLY it is also kept in IndexedDB (last LOG_MAX lines) so the page can send it into the chat.
+// MUST match src/client/debugLog.ts (asserted in sw.test.ts).
+const LOG_DB = "qiscus-handoff-log"
+const LOG_STORE = "log"
+const LOG_MAX = 100
+const STAGING = /^(live-widget-staging\.qiscus\.com|qismo-stag\d*\.qiscus\.io)$/.test(self.location.hostname)
+const pendingLogs = []
+
+function scrub(s) {
+  return s
+    .replace(/[A-Za-z0-9_:.\-]{40,}/g, "…")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "<email>")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 400)
+}
+
+function persistLog(args) {
+  return new Promise((resolve) => {
+    try {
+      const msg = scrub(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "))
+      const req = indexedDB.open(LOG_DB, 1)
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(LOG_STORE)) req.result.createObjectStore(LOG_STORE, { autoIncrement: true })
+      }
+      req.onerror = () => resolve()
+      req.onsuccess = () => {
+        const db = req.result
+        try {
+          const tx = db.transaction(LOG_STORE, "readwrite")
+          const st = tx.objectStore(LOG_STORE)
+          st.add({ t: Date.now(), src: "sw", msg })
+          const keys = st.getAllKeys()
+          keys.onsuccess = () => {
+            const k = keys.result || []
+            for (let i = 0; i < k.length - LOG_MAX; i++) st.delete(k[i])
+          }
+          tx.oncomplete = () => (db.close(), resolve())
+          tx.onerror = tx.onabort = () => (db.close(), resolve())
+        } catch (e) {
+          db.close()
+          resolve()
+        }
+      }
+    } catch (e) {
+      resolve()
+    }
+  })
+}
+
+function log(...args) {
+  try {
+    console.debug("[handoff-sw]", ...args)
+  } catch (e) {}
+  if (STAGING) pendingLogs.push(persistLog(args))
+}
+
 const SHELL_CACHE = "handoff-shell-v2"
 const SHELL_PREFIX = "handoff-shell-"
 
@@ -187,12 +245,23 @@ async function handlePush(raw) {
   const ctx = await loadContext()
   const c = extract(raw)
   const list = await clients.matchAll({ type: "window", includeUncontrolled: true })
+  log("push received", {
+    scope: SCOPE_PATH,
+    hasCtx: !!ctx,
+    payloadRoom: c.roomId,
+    ctxRoom: ctx ? ctx.roomId : null,
+    hasCommentId: !!c.commentId,
+    type: c.type,
+    isOwn: !!(ctx && c.email && c.email === ctx.selfEmail),
+    windows: list.length,
+  })
 
   if (shouldAnnounce(c, ctx)) {
-    if (list.some((w) => w.focused && isChatPage(w))) return // the open chat shows it
+    if (list.some((w) => w.focused && isChatPage(w))) return log("push suppressed", "chat page focused") // the open chat shows it
     const tag = "handoff-" + (c.roomId || ctx.roomId) + "-" + (c.commentId || "x")
     const existing = await self.registration.getNotifications({ tag })
-    if (existing.length) return // same message via another FCM credential
+    if (existing.length) return log("push suppressed", "duplicate tag", tag) // same message via another FCM credential
+    log("push shown", { tag })
     await self.registration.showNotification(TITLE, {
       body: c.preview || BODY,
       icon: ICON,
@@ -207,6 +276,7 @@ async function handlePush(raw) {
   // Nothing to announce. Browsers require a visible notification for a push
   // when no page is visible (Chrome shows its own, Safari revokes the
   // subscription after repeated silent pushes), so show one and close it.
+  log("push suppressed", !ctx ? "no ctx" : c.type === "system_event" ? "system event" : c.roomId && c.roomId !== ctx.roomId ? "other room" : "own message")
   if (list.some((w) => w.visibilityState === "visible")) return
   await self.registration.showNotification(TITLE, { tag: HOUSEKEEPING_TAG, silent: true, data: { v: 1 } })
   const shown = await self.registration.getNotifications({ tag: HOUSEKEEPING_TAG })
@@ -214,6 +284,7 @@ async function handlePush(raw) {
 }
 
 async function handleClick() {
+  log("notification click")
   const list = await clients.matchAll({ type: "window", includeUncontrolled: true })
   const target = list.find(isChatPage)
   if (target) {
@@ -289,7 +360,7 @@ self.addEventListener("activate", (event) => {
 })
 self.addEventListener("fetch", routeFetch)
 self.addEventListener("push", (event) => {
-  event.waitUntil(handlePush(readPushData(event.data)))
+  event.waitUntil(handlePush(readPushData(event.data)).finally(() => Promise.all(pendingLogs.splice(0))))
 })
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()

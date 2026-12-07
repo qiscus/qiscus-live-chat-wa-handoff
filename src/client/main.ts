@@ -26,6 +26,7 @@ import { parseInviteLink } from "./inviteLink"
 import { APP_CODE_RE, ROOM_ID_RE, type StoredSession, loadSession } from "./session"
 import { isBlocked, pushErrorCode } from "./errorCodes"
 import { detectSupport, probeBrowser } from "./support"
+import { installLogHook, record as recordLog } from "./debugLog"
 import { writeSwContext } from "./swContext"
 
 // Path prefix this page is served under ("/" at a domain root; see base.ts).
@@ -45,7 +46,11 @@ export function debug(...args: unknown[]): void {
   try {
     console.debug("[handoff-push]", ...args)
   } catch {}
+  try {
+    recordLog(args) // staging only; no-op elsewhere
+  } catch {}
 }
+installLogHook()
 
 // How often a visible page asks the browser to re-check /sw.js. The browser
 // already re-checks on navigation; this covers a PWA left open for days.

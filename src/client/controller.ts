@@ -355,8 +355,8 @@ export class PushController {
     // token was removed just above (a new scope always mints a new token).
     if (reg && reg.scope !== cfg.swScope) {
       this.log("push subscription moved", { from: reg.scope ?? "root", to: cfg.swScope ?? "root" })
-      await this.safe(() => this.deps.fcm.deleteToken({ swScope: reg.scope }))
-      await this.safe(() => this.deps.swContext.write(null, reg.scope))
+      await this.safe(() => this.deps.fcm.deleteToken({ swScope: reg.scope }), "deleteToken (moved scope)")
+      await this.safe(() => this.deps.swContext.write(null, reg.scope), "swContext clear (moved scope)")
     }
     this.saveReg({
       v: 1,
@@ -367,9 +367,12 @@ export class PushController {
       at: this.deps.now(),
       ...(cfg.swScope ? { scope: cfg.swScope } : {}),
     })
-    await this.safe(() =>
-      this.deps.swContext.write({ appId: session.appId, roomId: session.roomId, selfEmail: session.user.email }, cfg.swScope),
+    this.log("registration saved", { appId: session.appId, roomId: session.roomId, scope: cfg.swScope ?? "root" })
+    const ctxOk = await this.safe(
+      () => this.deps.swContext.write({ appId: session.appId, roomId: session.roomId, selfEmail: session.user.email }, cfg.swScope),
+      "swContext write",
     )
+    this.log("swContext write", { ok: ctxOk, scope: cfg.swScope ?? "root" })
     return { kind: "enabled" }
   }
 
@@ -386,14 +389,16 @@ export class PushController {
   private async teardown(owner: Creds | null): Promise<void> {
     const reg = this.loadReg()
     if (!reg) return
+    this.log("teardown", { appId: reg.appId, roomId: reg.roomId, hasOwnerCreds: !!owner && this.ownedBy(reg, owner), scope: reg.scope ?? "root" })
     if (owner && this.ownedBy(reg, owner)) {
-      await removeDeviceToken(this.deps.fetch, owner, reg.fcmToken)
+      const r = await removeDeviceToken(this.deps.fetch, owner, reg.fcmToken)
+      this.log("remove_user_device_token", { ok: r.ok, status: r.status })
     }
     // The scope comes from the registration itself, not from a config that
     // may no longer load (qismo-api down, app since unconfigured).
-    await this.safe(() => this.deps.fcm.deleteToken({ swScope: reg.scope }))
+    await this.safe(() => this.deps.fcm.deleteToken({ swScope: reg.scope }), "deleteToken (teardown)")
     this.deps.storage.removeItem(REG_KEY)
-    await this.safe(() => this.deps.swContext.write(null, reg.scope))
+    await this.safe(() => this.deps.swContext.write(null, reg.scope), "swContext clear (teardown)")
   }
 
   private ownedBy(reg: Registration, who: Creds): boolean {
@@ -437,10 +442,15 @@ export class PushController {
     this.deps.storage.setItem(REG_KEY, JSON.stringify(r))
   }
 
-  private async safe(fn: () => Promise<unknown>): Promise<void> {
+  /** Runs a best-effort step; a failure is logged, never thrown. Returns whether it succeeded. */
+  private async safe(fn: () => Promise<unknown>, label = "step"): Promise<boolean> {
     try {
       await fn()
-    } catch {}
+      return true
+    } catch (e) {
+      this.log(`${label} failed`, errorDetail(e))
+      return false
+    }
   }
 
   private emit(state: PushUiState): void {
