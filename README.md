@@ -34,7 +34,7 @@ https://<widget-host>/widget.html?baseUrl=<qismo API>&sdkBaseUrl=<Qiscus SDK API
 | parameter | default | allowed (`src/client/origins.ts`) |
 |---|---|---|
 | `baseUrl` | `https://qismo.qiscus.com` | `qismo`, `multichannel-api`, `multichannel-api-latest`, `multichannel`, `omnichannel`, `omnichannel-my` `.qiscus.com`; `qismo-stag<N>.qiscus.io` |
-| `sdkBaseUrl` | `https://api3.qiscus.com` (ID) | `api3.qiscus.com`, `api-my.qiscus.com` (MY) |
+| `sdkBaseUrl` | `https://api3.qiscus.com` (ID) | `api3.qiscus.com`, `api-my.qiscus.com` (MY); `sdk-api-stag<N>.qiscus.io` (staging) |
 | `iframeUrl` | this deployment (room + UI bundle released together) | this origin, or a `baseUrl` host |
 
 Each value must be one of these exact origins (only the origin is kept): a
