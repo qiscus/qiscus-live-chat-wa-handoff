@@ -35,7 +35,18 @@ const API_ORIGIN_PATTERNS: readonly RegExp[] = [/^https:\/\/qismo-stag\d*\.qiscu
 /** Qiscus SDK hosts, one per region (ID, MY). */
 export const SDK_ORIGINS: readonly string[] = ["https://api3.qiscus.com", "https://api-my.qiscus.com"]
 /** SDK staging lanes: sdk-api-stag.qiscus.io, sdk-api-stag2.qiscus.io, ... */
-const SDK_ORIGIN_PATTERNS: readonly RegExp[] = [/^https:\/\/sdk-api-stag\d*\.qiscus\.io$/]
+const SDK_ORIGIN_PATTERNS: readonly RegExp[] = [/^https:\/\/sdk-api-stag(\d{0,2})\.qiscus\.io$/]
+
+/**
+ * An SDK staging lane only goes with its own qismo lane: sdk-api-stag<N> needs
+ * qismo-stag<N> (same N). Otherwise a crafted link could send a prod identity
+ * token to a staging SDK host. Non-staging SDK hosts are not paired.
+ */
+export function sdkMatchesApi(sdkOrigin: string, apiOrigin: string): boolean {
+  const m = /^https:\/\/sdk-api-stag(\d{0,2})\.qiscus\.io$/.exec(sdkOrigin)
+  if (!m) return true
+  return apiOrigin === `https://qismo-stag${m[1]}.qiscus.io`
+}
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
 
