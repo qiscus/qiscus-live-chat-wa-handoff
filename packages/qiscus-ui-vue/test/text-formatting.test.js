@@ -8,6 +8,8 @@ const assert = require('node:assert');
 const { loadSrc } = require('./helpers/esm');
 
 const { applyTextFormatting: fmt } = loadSrc('lib/textFormatting.js');
+const parser = loadSrc('lib/textparser.js');
+const render = text => parser.parse(text, { formatting: true });
 
 test('the four markers render', () => {
   assert.strictEqual(fmt('*bold*'), '<strong>bold</strong>');
@@ -133,4 +135,59 @@ test('escaped HTML inside a block stays escaped', () => {
     '<ul><li>&lt;img src=x onerror=alert(1)&gt;</li></ul>'
   );
   assert.strictEqual(fmt('&gt; &lt;b&gt;x&lt;/b&gt;'), '<blockquote>&lt;b&gt;x&lt;/b&gt;</blockquote>');
+});
+
+// The whole pipeline: textFormatting runs first, then textparser linkifies. A
+// link must never swallow the tag that closes its list item, quote or line.
+test('URL inside a list item, numbered item or quote stops at the block tag', () => {
+  assert.strictEqual(
+    render('- Info: https://erha.co.id/promo\n- Hubungi kami'),
+    '<ul><li>Info: <a href="https://erha.co.id/promo" target="_blank">https://erha.co.id/promo</a></li><li>Hubungi kami</li></ul>'
+  );
+  assert.strictEqual(
+    render('1. Buka www.erha.co.id\n2. Login'),
+    '<ol start=1><li>Buka <a href="https://www.erha.co.id" target="_blank">https://www.erha.co.id</a></li><li>Login</li></ol>'
+  );
+  assert.strictEqual(
+    render('&gt; lihat https://a.com\n&gt; ya'.replace(/&gt;/g, '>')),
+    '<blockquote>lihat <a href="https://a.com" target="_blank">https://a.com</a><br>ya</blockquote>'
+  );
+});
+
+test('URL right before a list or inside inline markers keeps its own end', () => {
+  assert.strictEqual(
+    render('https://a.com\n- item'),
+    '<a href="https://a.com" target="_blank">https://a.com</a><ul><li>item</li></ul>'
+  );
+  assert.strictEqual(
+    render('*https://a.com/x*'),
+    '<strong><a href="https://a.com/x" target="_blank">https://a.com/x</a></strong>'
+  );
+});
+
+test('no generated link href ever contains a formatting tag', () => {
+  for (const text of [
+    '- a https://a.com\n- b',
+    '1. https://a.com\n2. https://b.com',
+    '> https://a.com\n> b',
+    'https://a.com\n1. b\n> c',
+    '- www.a.com\n- ftp.b.com\n- c',
+  ]) {
+    const hrefs = [...render(text).matchAll(/href="([^"]*)"/g)].map(m => m[1]);
+    assert.ok(hrefs.length > 0, text);
+    for (const href of hrefs) assert.ok(!/[<>]/.test(href), `${text} -> ${href}`);
+  }
+});
+
+test('very long text is left alone (no quadratic URL scan)', () => {
+  const long = `- ${'a'.repeat(9000)}`;
+  assert.strictEqual(fmt(long), long);
+  const start = Date.now();
+  fmt(`*${'a'.repeat(7000)}`);
+  assert.ok(Date.now() - start < 500);
+});
+
+test('private-use placeholder characters typed by a user cannot forge a mask', () => {
+  assert.strictEqual(fmt('```x``` \uE0010\uE001'), '<code>x</code> 0');
+  assert.strictEqual(fmt('*a* \uE0000\uE000'), '<strong>a</strong> 0');
 });

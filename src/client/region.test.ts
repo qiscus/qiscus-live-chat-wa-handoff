@@ -39,6 +39,17 @@ describe("page settings from the URL", () => {
     }
   })
 
+  test("staging SDK host is refused with a prod or other-lane qismo API (no prod token to staging)", () => {
+    const sdk = "https://sdk-api-stag77.qiscus.io"
+    expect(resolveEnv(page(STAGING, { baseUrl: "https://qismo.qiscus.com", sdkBaseUrl: sdk }))).toBeNull()
+    expect(resolveEnv(page(STAGING, { baseUrl: "https://qismo-stag2.qiscus.io", sdkBaseUrl: "https://sdk-api-stag3.qiscus.io" }))).toBeNull()
+    expect(resolveEnv(page(STAGING, { baseUrl: "https://qismo-stag77.qiscus.io", sdkBaseUrl: sdk }))).not.toBeNull()
+  })
+
+  test("staging SDK lane number is at most two digits", () => {
+    expect(resolveEnv(page(STAGING, { baseUrl: "https://qismo-stag12345.qiscus.io", sdkBaseUrl: "https://sdk-api-stag12345.qiscus.io" }))).toBeNull()
+  })
+
   test("staging lanes: the SDK host sdk-api-stag<N> is allowed with its qismo-stag<N> API", () => {
     for (const n of ["", "2", "4"]) {
       const sdk = `https://sdk-api-stag${n}.qiscus.io`

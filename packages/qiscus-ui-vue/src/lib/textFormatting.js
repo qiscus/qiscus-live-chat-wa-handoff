@@ -17,7 +17,8 @@
  * Differences from a naive `*(.+)*`:
  * - A marker must sit on a word boundary (not glued to a letter or digit on
  *   the outside) and hug non-space text on the inside, like WhatsApp:
- *   `snake_case_name`, `john_doe_x@mail.com`, `2*3*4` and `* a *` stay literal.
+ *   `snake_case_name`, `john_doe_x@mail.com` and `2*3*4` stay literal (`* a` at
+ *   the start of a line is a bullet, as on WhatsApp).
  * - URLs are masked first so the underscores in `bit.ly/Promo_Apps_Android`
  *   are never read as italic (monorepo case #1208).
  * - Nothing is formatted inside ```monospace```.
@@ -30,6 +31,10 @@
 
 const PUA = '\uE000';
 const PUA_CODE = '\uE001';
+const PUA_ANY = /[\uE000\uE001]/g;
+// The URL scan is quadratic on long text without spaces; SDK comments cap at
+// 4096 chars, so anything longer is not a chat message (extras.body): skip it.
+const MAX_LENGTH = 8000;
 
 const URL_PATTERN = /(?:(?:https?|ftp|file):\/\/|www\.)\S+|[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\/\S*/g;
 const URL_TRAILING_NOISE = /[*~`.,!?:;'")\]}]+$/;
@@ -122,13 +127,14 @@ function applyBlocks(text) {
  * Returns the input untouched when it has no marker at all.
  */
 function applyTextFormatting(escapedText) {
-  if (!escapedText) return escapedText;
+  if (!escapedText || escapedText.length > MAX_LENGTH) return escapedText;
   if (!/[*_~`]/.test(escapedText) && !HAS_BLOCK.test(escapedText)) return escapedText;
 
   const codes = [];
   const urls = [];
 
-  let out = maskWith(escapedText, MONOSPACE, PUA_CODE, codes);
+  // Placeholder characters typed by a user must not forge a mask.
+  let out = maskWith(escapedText.replace(PUA_ANY, ''), MONOSPACE, PUA_CODE, codes);
   out = maskWith(out, URL_PATTERN, PUA, urls, match => match.replace(URL_TRAILING_NOISE, ''));
 
   out = applyBlocks(out);

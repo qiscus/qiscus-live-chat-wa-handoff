@@ -1,13 +1,15 @@
 const { applyTextFormatting } = require('./textFormatting');
 
 class QiscusTextParser {
+  // linkPattern/enhLinkPattern stop at `<` too: formatting tags (<li>, <br>, <ul>)
+  // sit in the text by now and a link must never swallow them into its href.
   // The YouTube tail stops at `<`: escaped text has none, so a `<` there is a
   // formatting tag (`*youtu.be/…*` → `<strong>…</strong>`) that must survive.
   imageLink = /(\b(https?|ftp|file):\/\/\S+\/([A-Z0-9_.%+-]+)(\.png|\.jpg|\.gif|\.jpeg|\.jpeg-large)[-A-Z0-9+&@#/?;%=~_|$!:,.]*)/gi;
   youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|\S*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))[^\s<]*/gi;
   googleIframe = /<p>&lt;iframe src=(&quot;|"|')(https?)(:\/\/(www\.)?google\.com\/maps\/embed\?\S*)(&quot;|'|").*&lt;\/iframe&gt;<\/p>/gi;
-  linkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)\S*[\w+&@#/%=~|$])(?![^<]*>)/gi;
-  enhLinkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)\S*[\w+&@#/%=~|$])(?![^<]*>)/gi;
+  linkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)[^\s<]*[\w+&@#/%=~|$])(?![^<]*>)/gi;
+  enhLinkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)[^\s<]*[\w+&@#/%=~|$])(?![^<]*>)/gi;
   BitbucketNotif = /#bitbucket(\r?\n|\r)([a-z0-9_-]*)( push to )(\S*)( on branch )(\S*)( with commit : )([\s\S]*)( )\[[0-9a-z]*\] \. link to commit : \S*\/([a-z0-9]*)/i;
   DropboxImg = /https?:\/\/(www\.dropbox)\.com\/(\S*)\.(jpeg|jpg|gif|png)\?(dl=[01])/gi;
   DropboxFile = /https?:\/\/(www\.dropbox)\.com\/(\S*)\/(\S*)\.(\S*)\?(dl=[01])/gi;
