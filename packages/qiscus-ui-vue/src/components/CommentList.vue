@@ -1126,6 +1126,18 @@ i.reply-btn
   img.emojione
     display inline-block
     vertical-align middle
+  // WhatsApp-style formatting from lib/textFormatting.js. Explicit, because a
+  // host page or reset stylesheet may flatten the browser defaults.
+  strong
+    font-weight 700
+  em
+    font-style italic
+  s
+    text-decoration line-through
+  code
+    font-family Menlo, Consolas, 'Courier New', monospace
+    font-size 0.95em
+    white-space pre-wrap
 
 .qcw-comment-fb-ads
   background-color $darkWhite

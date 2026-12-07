@@ -1,6 +1,10 @@
+const { applyTextFormatting } = require('./textFormatting');
+
 class QiscusTextParser {
+  // The YouTube tail stops at `<`: escaped text has none, so a `<` there is a
+  // formatting tag (`*youtu.be/…*` → `<strong>…</strong>`) that must survive.
   imageLink = /(\b(https?|ftp|file):\/\/\S+\/([A-Z0-9_.%+-]+)(\.png|\.jpg|\.gif|\.jpeg|\.jpeg-large)[-A-Z0-9+&@#/?;%=~_|$!:,.]*)/gi;
-  youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|\S*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))\S*/gi;
+  youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|\S*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))[^\s<]*/gi;
   googleIframe = /<p>&lt;iframe src=(&quot;|"|')(https?)(:\/\/(www\.)?google\.com\/maps\/embed\?\S*)(&quot;|'|").*&lt;\/iframe&gt;<\/p>/gi;
   linkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)\S*[\w+&@#/%=~|$])(?![^<]*>)/gi;
   enhLinkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)\S*[\w+&@#/%=~|$])(?![^<]*>)/gi;
@@ -46,9 +50,14 @@ class QiscusTextParser {
     return this.lineBreaksToHtml(renderedText);
   }
 
-  parse(text) {
+  // `formatting: true` renders WhatsApp-style *bold* _italic_ ~strike~
+  // ```mono``` (chat bubbles via CommentRender). It runs right after escaping
+  // and before any tag is injected, so the `_` in `target="_blank"` or an
+  // iframe attribute can never be read as a marker.
+  parse(text, { formatting = false } = {}) {
     let renderedText = this.escapeText(text);
     if (!renderedText) return renderedText;
+    if (formatting) renderedText = applyTextFormatting(renderedText);
     renderedText = renderedText.replaceAll(this.googleIframe, '<iframe style="border:1px solid #dedede;" width="455" height="320" src="https$3" frameborder="0" referrerpolicy="strict-origin-when-cross-origin"></iframe><br/>');
     // Prepend https:// to scheme-less URLs (e.g. www.youtube.com/...) before the
     // YouTube match, otherwise the youtubeLink regex (which requires https?://) misses them.
