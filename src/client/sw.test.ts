@@ -165,11 +165,11 @@ describe("sw.js push handling (synthetic)", () => {
     expect(sw.shown).toHaveLength(0)
   })
 
-  test("chat page focused -> the page already shows it, no notification", async () => {
+  test("a focused chat page does not suppress the notification (focused is unreliable on Android)", async () => {
     await withContext(CTX)
     sw.windows.push({ url: ORIGIN + "/widget.html?source=pwa", focused: true, visibilityState: "visible" })
     await push(fcmEnvelope(agentReply()))
-    expect(sw.shown).toHaveLength(0)
+    expect(visible()).toHaveLength(1)
   })
 
   test("unknown payload shape fails open to a generic notification (missed replies are worse)", async () => {

@@ -254,10 +254,15 @@ async function handlePush(raw) {
     type: c.type,
     isOwn: !!(ctx && c.email && c.email === ctx.selfEmail),
     windows: list.length,
+    // no urls: a client url may carry the invite token in its hash
+    clients: list.map((w) => ({ chat: isChatPage(w), focused: !!w.focused, visibility: w.visibilityState })),
   })
 
   if (shouldAnnounce(c, ctx)) {
-    if (list.some((w) => w.focused && isChatPage(w))) return log("push suppressed", "chat page focused") // the open chat shows it
+    // No "chat page focused" suppression: on Android, a page that is not on
+    // screen (e.g. a WhatsApp in-app browser tab) can still report focused,
+    // and the reply was silently dropped. Showing a notification while the
+    // chat is open is the lesser harm.
     const tag = "handoff-" + (c.roomId || ctx.roomId) + "-" + (c.commentId || "x")
     const existing = await self.registration.getNotifications({ tag })
     if (existing.length) return log("push suppressed", "duplicate tag", tag) // same message via another FCM credential
