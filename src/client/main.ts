@@ -28,6 +28,7 @@ import { isBlocked, pushErrorCode } from "./errorCodes"
 import { detectSupport, probeBrowser } from "./support"
 import { installLogHook, record as recordLog } from "./debugLog"
 import { writeSwContext } from "./swContext"
+import { registerWithUpdate } from "./swRegister"
 
 // Path prefix this page is served under ("/" at a domain root; see base.ts).
 const BASE = typeof location === "undefined" ? "/" : basePathOf(location.href)
@@ -89,8 +90,10 @@ function registerSw(scope: string = BASE): Promise<ServiceWorkerRegistration> {
     // updateViaCache "none": the update check never goes through the HTTP
     // cache, so a deployed sw.js is seen on the very next check.
     const root = scope === BASE
-    registration = navigator.serviceWorker
-      .register(root ? SW_URL : `${scope}sw.js`, { scope, updateViaCache: "none" })
+    // registerWithUpdate also re-checks the script right away: a per-app worker
+    // controls no page, so without it a deploy reached that worker only after a
+    // push event or the browser's 24h check.
+    registration = registerWithUpdate(navigator.serviceWorker, root ? SW_URL : `${scope}sw.js`, { scope, updateViaCache: "none" }, debug)
       .then((reg) => {
         debug("sw registered", { scope: reg.scope, active: !!reg.active, waiting: !!reg.waiting })
         swLastUpdate = Date.now()
