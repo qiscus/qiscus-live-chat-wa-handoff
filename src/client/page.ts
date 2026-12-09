@@ -13,7 +13,7 @@
  */
 import { basePathOf } from "./base"
 import { type HandoffPushApi, debug, start } from "./main"
-import { pickApiOrigin, pickIframeUrl, pickSdkOrigin } from "./origins"
+import { pickApiOrigin, pickIframeUrl, pickSdkOrigin, sdkMatchesApi } from "./origins"
 
 export const MESSAGES = {
   missing_token: "Link tidak lengkap. Silakan minta link baru lewat WhatsApp.",
@@ -46,6 +46,7 @@ export function resolveEnv(href: string): PageEnv | null {
   const sdkBaseUrl = pickSdkOrigin(q.get("sdkBaseUrl"), href)
   const iframeUrl = pickIframeUrl(q.get("iframeUrl"), href)
   if (!baseUrl || !sdkBaseUrl || !iframeUrl) return null
+  if (!sdkMatchesApi(sdkBaseUrl, baseUrl)) return null
   return { baseUrl, sdkBaseUrl, iframeUrl, scriptUrl: new URL(`${basePathOf(href)}js/qismo-full-v5.js`, href).href }
 }
 
@@ -74,7 +75,7 @@ function boot(): void {
   // Push + resume are optional: if they fail to start, the page still chats.
   let push: HandoffPushApi | null = null
   try {
-    push = start({ iframeUrl: env.iframeUrl, sdkBaseUrl: env.sdkBaseUrl })
+    push = start({ iframeUrl: env.iframeUrl, sdkBaseUrl: env.sdkBaseUrl, baseUrl: env.baseUrl })
   } catch (e) {
     debug("push not started", String(e))
   }

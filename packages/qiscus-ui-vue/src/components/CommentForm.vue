@@ -30,6 +30,7 @@
             label
               input(class="uploader__input" name="file_image" type="file" accept="image/*" multiple @change="handleImageData" ref="inputImage")
               icon(name="ic-new-image-attachment" :fill="core.UI.colors.formMessageIconColor")
+          span(v-if="debugLogEnabled" class='qcw-icon' title="Kirim log debug (staging)" @click="sendDebugLog" :style="{ cursor: 'pointer', alignSelf: 'center', fontSize: '11px', fontWeight: 600, opacity: isSendingDebugLog ? 0.4 : 1 }") LOG
           ads-tracker-toggle(:core="core" @show="showAdsConverter = true")
           assistant-menu(v-if="isAssistant" :core="core" :menu="currentMenu" @assistant-menu="assistantMenuChange" :langs="languages" @assistant-language="setLanguages" :assistant-result="assistantResult")
           div(id="quick-reply")
@@ -179,6 +180,7 @@ export default {
       emailAttachments: [],
       isSendingEmail: false,
       isSendingText: false,
+      isSendingDebugLog: false,
       // Per-room record of the last text send { [roomId]: { text, at } }.
       // Content-based dedup guard: `isSendingText` only blocks while the
       // send is in-flight, but on a bad connection sendComment rejects/
@@ -240,6 +242,15 @@ export default {
     }
   },
   computed: {
+    // Staging only: the hosting page (same origin) exposes window.__handoffLog.
+    // Cross-origin parent or any other host: undefined/throws, so no button.
+    debugLogEnabled() {
+      try {
+        return window.parent !== window && !!(window.parent.__handoffLog && window.parent.__handoffLog.enabled);
+      } catch (e) {
+        return false;
+      }
+    },
     sendBtnStatus() {
       return this.commentInput.length > 0
         ? this.core.UI.colors.formMessageIconHoverColor
@@ -295,6 +306,16 @@ export default {
     },
   },
   methods: {
+    sendDebugLog() {
+      if (this.isSendingDebugLog || !this.debugLogEnabled || !this.core.selected) return;
+      this.isSendingDebugLog = true;
+      Promise.resolve(window.parent.__handoffLog.dump())
+        .then((text) => this.submitComment(this.core.selected.id, text))
+        .catch(() => {})
+        .then(() => {
+          this.isSendingDebugLog = false;
+        });
+    },
     async assistantMenuChange(value) {
       const filtered = this.core.selected.comments.filter(
         el => el.type === 'text',

@@ -23,6 +23,13 @@
  * sw.js takes over at once instead of waiting for every tab to close. The page
  * registers with updateViaCache "none" and calls registration.update() when it
  * becomes visible again (src/client/main.ts).
+ *
+ * Scopes: the same file runs as the root worker (`<base>sw.js`, scope
+ * `<base>`: Worker env push config + the PWA shell) and, for each app whose
+ * push config comes from qismo-api, as `<base>a/<app>/sw.js` with scope
+ * `<base>a/<app>/` (its own push subscription). A per-app worker controls no
+ * page and caches nothing; it only handles pushes and notification clicks, reads
+ * ITS app's context, and opens the same `<base>widget.html` on a click.
  */
 
 /* global self, clients, caches, indexedDB */
@@ -32,6 +39,65 @@ const BODY = "Ada balasan baru dari agen. Ketuk untuk membuka percakapan."
 const PREVIEW_MAX = 120
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|heic|heif|svg)(\?|#|$)/i
 const HOUSEKEEPING_TAG = "handoff-housekeeping"
+
+// Operator debug trail (DevTools > Application > Service Workers > inspect). Never logs a token, e-mail or message text.
+// On staging hosts ONLY it is also kept in IndexedDB (last LOG_MAX lines) so the page can send it into the chat.
+// MUST match src/client/debugLog.ts (asserted in sw.test.ts).
+const LOG_DB = "qiscus-handoff-log"
+const LOG_STORE = "log"
+const LOG_MAX = 100
+const STAGING = /^(live-widget-staging\.qiscus\.com|qismo-stag\d*\.qiscus\.io|live-widget-web-push\.handlify\.qiscus\.io)$/.test(self.location.hostname)
+const pendingLogs = []
+
+function scrub(s) {
+  return s
+    .slice(0, 2000) // bound the input first: the e-mail regex is quadratic on long "@" runs
+    .replace(/[A-Za-z0-9_:.\-]{40,}/g, "…")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "<email>")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 400)
+}
+
+function persistLog(args) {
+  return new Promise((resolve) => {
+    try {
+      const msg = scrub(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "))
+      const req = indexedDB.open(LOG_DB, 1)
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(LOG_STORE)) req.result.createObjectStore(LOG_STORE, { autoIncrement: true })
+      }
+      req.onerror = () => resolve()
+      req.onsuccess = () => {
+        const db = req.result
+        try {
+          const tx = db.transaction(LOG_STORE, "readwrite")
+          const st = tx.objectStore(LOG_STORE)
+          st.add({ t: Date.now(), src: "sw", msg })
+          const keys = st.getAllKeys()
+          keys.onsuccess = () => {
+            const k = keys.result || []
+            for (let i = 0; i < k.length - LOG_MAX; i++) st.delete(k[i])
+          }
+          tx.oncomplete = () => (db.close(), resolve())
+          tx.onerror = tx.onabort = () => (db.close(), resolve())
+        } catch (e) {
+          db.close()
+          resolve()
+        }
+      }
+    } catch (e) {
+      resolve()
+    }
+  })
+}
+
+function log(...args) {
+  try {
+    console.debug("[handoff-sw]", ...args)
+  } catch (e) {}
+  if (STAGING) pendingLogs.push(persistLog(args))
+}
 
 const SHELL_CACHE = "handoff-shell-v2"
 const SHELL_PREFIX = "handoff-shell-"
@@ -43,8 +109,14 @@ const CTX_KEY = "current"
 
 // The path prefix the app is served under ("/" on its own domain, or a sub-path
 // when another server serves it, e.g. qismo-api at /api/v2/live_handover/w/):
-// the worker's scope is the prefix itself.
-const BASE = new URL(self.registration.scope).pathname
+// the root worker's scope is the prefix itself; a per-app worker's scope is
+// `<prefix>a/<app>/` (app code as in src/push/config.ts).
+const SCOPE_PATH = new URL(self.registration.scope).pathname
+const PER_APP = /^(.*\/)a\/([A-Za-z0-9_-]{1,64})\/$/.exec(SCOPE_PATH)
+const BASE = PER_APP ? PER_APP[1] : SCOPE_PATH
+const SCOPE_APP = PER_APP ? PER_APP[2] : null
+// MUST match ctxKey() in src/client/swContext.ts.
+const MY_CTX_KEY = SCOPE_APP ? SCOPE_PATH : CTX_KEY
 const ICON = BASE + "img/pwa/icon-192.png"
 const BADGE = BASE + "img/pwa/badge-96.png"
 const RESUME_PATH = BASE + "widget.html"
@@ -69,11 +141,13 @@ function loadContext() {
     req.onsuccess = () => {
       const db = req.result
       try {
-        const get = db.transaction(CTX_STORE, "readonly").objectStore(CTX_STORE).get(CTX_KEY)
+        const get = db.transaction(CTX_STORE, "readonly").objectStore(CTX_STORE).get(MY_CTX_KEY)
         get.onsuccess = () => {
           db.close()
           const v = get.result
-          resolve(v && typeof v.roomId === "string" && typeof v.selfEmail === "string" ? v : null)
+          const ok = v && typeof v.roomId === "string" && typeof v.selfEmail === "string"
+          // A per-app worker only trusts an entry for its own app.
+          resolve(ok && (!SCOPE_APP || v.appId === SCOPE_APP) ? v : null)
         }
         get.onerror = () => {
           db.close()
@@ -172,12 +246,28 @@ async function handlePush(raw) {
   const ctx = await loadContext()
   const c = extract(raw)
   const list = await clients.matchAll({ type: "window", includeUncontrolled: true })
+  log("push received", {
+    scope: SCOPE_PATH,
+    hasCtx: !!ctx,
+    payloadRoom: c.roomId,
+    ctxRoom: ctx ? ctx.roomId : null,
+    hasCommentId: !!c.commentId,
+    type: c.type,
+    isOwn: !!(ctx && c.email && c.email === ctx.selfEmail),
+    windows: list.length,
+    // no urls: a client url may carry the invite token in its hash
+    clients: list.map((w) => ({ chat: isChatPage(w), focused: !!w.focused, visibility: w.visibilityState })),
+  })
 
   if (shouldAnnounce(c, ctx)) {
-    if (list.some((w) => w.focused && isChatPage(w))) return // the open chat shows it
+    // No "chat page focused" suppression: on Android, a page that is not on
+    // screen (e.g. a WhatsApp in-app browser tab) can still report focused,
+    // and the reply was silently dropped. Showing a notification while the
+    // chat is open is the lesser harm.
     const tag = "handoff-" + (c.roomId || ctx.roomId) + "-" + (c.commentId || "x")
     const existing = await self.registration.getNotifications({ tag })
-    if (existing.length) return // same message via another FCM credential
+    if (existing.length) return log("push suppressed", "duplicate tag", tag) // same message via another FCM credential
+    log("push shown", { tag })
     await self.registration.showNotification(TITLE, {
       body: c.preview || BODY,
       icon: ICON,
@@ -192,6 +282,7 @@ async function handlePush(raw) {
   // Nothing to announce. Browsers require a visible notification for a push
   // when no page is visible (Chrome shows its own, Safari revokes the
   // subscription after repeated silent pushes), so show one and close it.
+  log("push suppressed", !ctx ? "no ctx" : c.type === "system_event" ? "system event" : c.roomId && c.roomId !== ctx.roomId ? "other room" : "own message")
   if (list.some((w) => w.visibilityState === "visible")) return
   await self.registration.showNotification(TITLE, { tag: HOUSEKEEPING_TAG, silent: true, data: { v: 1 } })
   const shown = await self.registration.getNotifications({ tag: HOUSEKEEPING_TAG })
@@ -199,6 +290,7 @@ async function handlePush(raw) {
 }
 
 async function handleClick() {
+  log("notification click")
   const list = await clients.matchAll({ type: "window", includeUncontrolled: true })
   const target = list.find(isChatPage)
   if (target) {
@@ -211,17 +303,20 @@ async function handleClick() {
 // ------------------------------------------------------------------ shell cache
 
 async function install() {
+  if (SCOPE_APP) return // per-app worker: no shell, it controls no page
   const cache = await caches.open(SHELL_CACHE)
   await cache.addAll(SHELL)
 }
 
 async function activate() {
+  if (SCOPE_APP) return // the root worker owns the shell cache
   const names = await caches.keys()
   await Promise.all(names.filter((n) => n.startsWith(SHELL_PREFIX) && n !== SHELL_CACHE).map((n) => caches.delete(n)))
   await clients.claim()
 }
 
 function routeFetch(event) {
+  if (SCOPE_APP) return
   const req = event.request
   if (req.method !== "GET") return
   let url
@@ -271,7 +366,7 @@ self.addEventListener("activate", (event) => {
 })
 self.addEventListener("fetch", routeFetch)
 self.addEventListener("push", (event) => {
-  event.waitUntil(handlePush(readPushData(event.data)))
+  event.waitUntil(handlePush(readPushData(event.data)).finally(() => Promise.all(pendingLogs.splice(0))))
 })
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
