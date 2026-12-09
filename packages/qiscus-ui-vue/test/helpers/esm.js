@@ -14,7 +14,7 @@ function compile(code, filename) {
   const { code: out } = babel.transform(code, {
     babelrc: false,
     filename,
-    presets: [['env', { targets: { node: 'current' } }]],
+    presets: [['env', { targets: { node: 'current' } }], 'stage-2'],
     plugins: ['add-module-exports'],
   });
   const mod = new Module(filename, module);

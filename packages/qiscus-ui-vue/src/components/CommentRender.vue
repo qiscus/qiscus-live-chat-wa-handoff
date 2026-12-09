@@ -78,9 +78,9 @@ export default {
         // content going into v-html, so it must be escaped like parse() does.
         this.rendered_text = this.rendered_text.match(linkPattern)
           ? QiscusTextParser.parsePlainText(this.rendered_text)
-          : QiscusTextParser.parse(this.rendered_text);
+          : QiscusTextParser.parse(this.rendered_text, { formatting: true });
       } else {
-        this.rendered_text = QiscusTextParser.parse(this.text);
+        this.rendered_text = QiscusTextParser.parse(this.text, { formatting: true });
       }
       if (!this.rendered_text) this.rendered_text = '';
     },

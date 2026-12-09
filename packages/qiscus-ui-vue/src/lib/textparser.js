@@ -1,9 +1,15 @@
+const { applyTextFormatting } = require('./textFormatting');
+
 class QiscusTextParser {
+  // linkPattern/enhLinkPattern stop at `<` too: formatting tags (<li>, <br>, <ul>)
+  // sit in the text by now and a link must never swallow them into its href.
+  // The YouTube tail stops at `<`: escaped text has none, so a `<` there is a
+  // formatting tag (`*youtu.be/…*` → `<strong>…</strong>`) that must survive.
   imageLink = /(\b(https?|ftp|file):\/\/\S+\/([A-Z0-9_.%+-]+)(\.png|\.jpg|\.gif|\.jpeg|\.jpeg-large)[-A-Z0-9+&@#/?;%=~_|$!:,.]*)/gi;
-  youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|\S*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))\S*/gi;
+  youtubeLink = /https?:\/\/(?:[\w-]+\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:(?:embed|shorts|live|v)\/|[^\s<]*?[?&]v=))([\w-]{11})(?=[^\w-]|$)(?![?=&+%\w.-]*(?:['"][^<>]*>|<\/a>))[^\s<]*/gi;
   googleIframe = /<p>&lt;iframe src=(&quot;|"|')(https?)(:\/\/(www\.)?google\.com\/maps\/embed\?\S*)(&quot;|'|").*&lt;\/iframe&gt;<\/p>/gi;
-  linkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)\S*[\w+&@#/%=~|$])(?![^<]*>)/gi;
-  enhLinkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)\S*[\w+&@#/%=~|$])(?![^<]*>)/gi;
+  linkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)[^\s<]*[\w+&@#/%=~|$])(?![^<]*>)/gi;
+  enhLinkPattern = /((?:(?:https?|ftp|file):\/\/|www\.|ftp\.)[^\s<]*[\w+&@#/%=~|$])(?![^<]*>)/gi;
   BitbucketNotif = /#bitbucket(\r?\n|\r)([a-z0-9_-]*)( push to )(\S*)( on branch )(\S*)( with commit : )([\s\S]*)( )\[[0-9a-z]*\] \. link to commit : \S*\/([a-z0-9]*)/i;
   DropboxImg = /https?:\/\/(www\.dropbox)\.com\/(\S*)\.(jpeg|jpg|gif|png)\?(dl=[01])/gi;
   DropboxFile = /https?:\/\/(www\.dropbox)\.com\/(\S*)\/(\S*)\.(\S*)\?(dl=[01])/gi;
@@ -24,7 +30,11 @@ class QiscusTextParser {
   escapeText(text) {
     const escaped = this.safeTagsReplace(text);
     if (!escaped) return escaped;
-    return escaped.replaceAll('&L', '&amp;L')
+    // `"` would close the href="..." that linkPattern builds and let the rest of
+    // the URL become attributes (`a.com/"autofocus/onfocus=...`). As &quot; it
+    // stays inside the attribute and the browser still reads it as a quote.
+    return escaped.replaceAll('"', '&quot;')
+      .replaceAll('&L', '&amp;L')
       .replaceAll('&G', '&amp;G')
       .replaceAll(/&gt(?!;)/g, '&amp;gt')
       .replaceAll(/&lt(?!;)/g, '&amp;lt');
@@ -46,9 +56,14 @@ class QiscusTextParser {
     return this.lineBreaksToHtml(renderedText);
   }
 
-  parse(text) {
+  // `formatting: true` renders WhatsApp-style *bold* _italic_ ~strike~
+  // ```mono``` (chat bubbles via CommentRender). It runs right after escaping
+  // and before any tag is injected, so the `_` in `target="_blank"` or an
+  // iframe attribute can never be read as a marker.
+  parse(text, { formatting = false } = {}) {
     let renderedText = this.escapeText(text);
     if (!renderedText) return renderedText;
+    if (formatting) renderedText = applyTextFormatting(renderedText);
     renderedText = renderedText.replaceAll(this.googleIframe, '<iframe style="border:1px solid #dedede;" width="455" height="320" src="https$3" frameborder="0" referrerpolicy="strict-origin-when-cross-origin"></iframe><br/>');
     // Prepend https:// to scheme-less URLs (e.g. www.youtube.com/...) before the
     // YouTube match, otherwise the youtubeLink regex (which requires https?://) misses them.
@@ -142,10 +157,25 @@ class QiscusTextParser {
     const splitText = text.split(' ');
     const findIdxOtp = splitText.findIndex(txt => txt.includes(waOtpURL));
 
+    // Only the text of a token is replaced: with formatting on, a token can
+    // hold list/quote tags (`c</li><li>d`), and dropping them breaks the
+    // bubble's HTML.
+    const textOutsideTags = /[^<>]+(?![^<]*>)/g;
+    const keepTags = (token, replacement = '') => {
+      let placed = false;
+      return token.replace(textOutsideTags, (segment) => {
+        if (!placed && replacement && segment.includes(waOtpURL)) {
+          placed = true;
+          return replacement;
+        }
+        return '';
+      });
+    };
+
     if (findIdxOtp >= 0) {
-      splitText[findIdxOtp] = 'Button';
-      if (splitText[findIdxOtp + 1]) splitText[findIdxOtp + 1] = '';
-      if (splitText[findIdxOtp + 2]) splitText[findIdxOtp + 2] = '';
+      splitText[findIdxOtp] = keepTags(splitText[findIdxOtp], 'Button');
+      if (splitText[findIdxOtp + 1]) splitText[findIdxOtp + 1] = keepTags(splitText[findIdxOtp + 1]);
+      if (splitText[findIdxOtp + 2]) splitText[findIdxOtp + 2] = keepTags(splitText[findIdxOtp + 2]);
 
       newText = splitText.join(' ');
     }
