@@ -19,11 +19,14 @@ export const SW_LOG_MAX = 100
 const MAX_PAGE = 150
 const MAX_DUMP_CHARS = 3500
 
-/** Staging hosts only: the hosted widget, the qismo-api lanes (also serving the /w copy) and Handlify test apps. */
+/**
+ * Staging hosts only: the hosted widget, the qismo-api lanes (also serving the /w copy) and the one Handlify
+ * test app. Not every *.handlify.qiscus.io: Handlify is a general deploy platform and prod channels can point there.
+ */
 const STAGING_HOSTS: readonly RegExp[] = [
   /^live-widget-staging\.qiscus\.com$/,
   /^qismo-stag\d*\.qiscus\.io$/,
-  /^[a-z0-9-]+\.handlify\.qiscus\.io$/,
+  /^live-widget-web-push\.handlify\.qiscus\.io$/,
 ]
 
 export function isStagingHost(hostname: string): boolean {
@@ -39,6 +42,7 @@ export interface LogEntry {
 /** Token-like runs and e-mail shapes are cut out, and the line is bounded. */
 export function scrub(s: string): string {
   return s
+    .slice(0, 2000) // bound the input first: the e-mail regex is quadratic on long "@" runs
     .replace(/[A-Za-z0-9_:.\-]{40,}/g, "…")
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "<email>")
     .replace(/\s+/g, " ")
