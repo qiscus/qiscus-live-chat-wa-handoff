@@ -19,8 +19,12 @@ export const SW_LOG_MAX = 100
 const MAX_PAGE = 150
 const MAX_DUMP_CHARS = 3500
 
-/** Staging hosts only: the hosted widget and the qismo-api lanes (also serving the /w copy). */
-const STAGING_HOSTS: readonly RegExp[] = [/^live-widget-staging\.qiscus\.com$/, /^qismo-stag\d*\.qiscus\.io$/]
+/** Staging hosts only: the hosted widget, the qismo-api lanes (also serving the /w copy) and Handlify test apps. */
+const STAGING_HOSTS: readonly RegExp[] = [
+  /^live-widget-staging\.qiscus\.com$/,
+  /^qismo-stag\d*\.qiscus\.io$/,
+  /^[a-z0-9-]+\.handlify\.qiscus\.io$/,
+]
 
 export function isStagingHost(hostname: string): boolean {
   return STAGING_HOSTS.some((re) => re.test(hostname))

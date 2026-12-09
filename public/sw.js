@@ -46,7 +46,7 @@ const HOUSEKEEPING_TAG = "handoff-housekeeping"
 const LOG_DB = "qiscus-handoff-log"
 const LOG_STORE = "log"
 const LOG_MAX = 100
-const STAGING = /^(live-widget-staging\.qiscus\.com|qismo-stag\d*\.qiscus\.io)$/.test(self.location.hostname)
+const STAGING = /^(live-widget-staging\.qiscus\.com|qismo-stag\d*\.qiscus\.io|[a-z0-9-]+\.handlify\.qiscus\.io)$/.test(self.location.hostname)
 const pendingLogs = []
 
 function scrub(s) {
